@@ -15,13 +15,9 @@ permissions:
   id-token: write
 
 jobs:
-  update-and-deploy:
+  build:
     runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/main'
-
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
 
     steps:
     - name: Checkout repository
@@ -50,6 +46,17 @@ jobs:
       with:
         path: '.'
 
+  # Separate job: deploying in the same job as the upload sometimes
+  # queried the artifact list before the new artifact was visible.
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
     - name: Deploy to GitHub Pages
       id: deployment
       uses: actions/deploy-pages@v4
