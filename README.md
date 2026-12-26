@@ -38,5 +38,5 @@ python fetch_btc_data.py
 
 - `fetch_btc_data.py` - Main script to fetch BTC data
 - `.github/workflows/update_btc_data.yml` - GitHub Action for daily updates
-- `data/` - Directory containing all CSV files
+- `data/latest.csv` - Full price history, committed daily by the workflow
 - `index.html` - GitHub Pages entry point with redirect to latest data

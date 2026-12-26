@@ -3,39 +3,16 @@
 
 import requests
 import pandas as pd
-from datetime import datetime, timedelta
+from datetime import datetime
 import os
 import sys
 
-def load_existing_data():
-    """Load existing historical data from the website or local file."""
-    # Try to load from published website first
-    website_url = "https://dailysatprice.com/data/latest.csv"
-    local_path = "data/latest.csv"
-
-    try:
-        print(f"Loading existing data from {website_url}...")
-        df = pd.read_csv(website_url)
-        df['date'] = pd.to_datetime(df['date']).dt.date
-        print(f"Loaded {len(df)} existing records from website")
-        return df
-    except Exception as e:
-        print(f"Could not load from website: {e}")
-
-        # Fall back to local file if it exists
-        if os.path.exists(local_path):
-            try:
-                print(f"Loading existing data from {local_path}...")
-                df = pd.read_csv(local_path)
-                df['date'] = pd.to_datetime(df['date']).dt.date
-                print(f"Loaded {len(df)} existing records from local file")
-                return df
-            except Exception as e:
-                print(f"Could not load from local file: {e}")
-
-        # Return empty DataFrame if nothing works
-        print("Starting with empty dataset")
-        return pd.DataFrame(columns=['date', 'price'])
+def load_existing_data(path='data/latest.csv'):
+    """Load the history committed in this repo. Fails if it is missing, so a short file is never published."""
+    df = pd.read_csv(path)
+    df['date'] = pd.to_datetime(df['date']).dt.date
+    print(f"Loaded {len(df)} existing records from {path}")
+    return df
 
 def fetch_current_btc_price():
     """Fetch current BTC price from CoinGecko free API (no API key required)."""
@@ -60,52 +37,6 @@ def fetch_current_btc_price():
     except requests.exceptions.RequestException as e:
         print(f"Error fetching current price: {e}")
         sys.exit(1)
-
-def fetch_btc_history_coingecko_pro():
-    """Fetch full BTC price history from CoinGecko Pro API (requires API key)."""
-    api_key = os.environ.get('COINGECKO_API_KEY')
-
-    if not api_key:
-        print("No COINGECKO_API_KEY found, cannot backfill history")
-        return None
-
-    # Pro API endpoint for full history
-    url = "https://pro-api.coingecko.com/api/v3/coins/bitcoin/market_chart/range"
-
-    # Bitcoin first had price data around 2013 on CoinGecko
-    from_timestamp = int(datetime(2013, 4, 28).timestamp())
-    to_timestamp = int(datetime.now().timestamp())
-
-    params = {
-        "vs_currency": "usd",
-        "from": from_timestamp,
-        "to": to_timestamp
-    }
-    headers = {'x-cg-pro-api-key': api_key}
-
-    try:
-        print(f"Fetching entire BTC history from April 2013 to present using CoinGecko Pro...")
-        response = requests.get(url, params=params, headers=headers, timeout=30)
-        response.raise_for_status()
-        data = response.json()
-
-        # Convert to DataFrame
-        prices = data['prices']
-        df = pd.DataFrame(prices, columns=['timestamp', 'price'])
-
-        # Convert timestamp to datetime
-        df['timestamp'] = pd.to_datetime(df['timestamp'], unit='ms')
-        df['date'] = df['timestamp'].dt.date
-
-        # Keep only date and price
-        df = df[['date', 'price']]
-
-        print(f"Successfully fetched {len(df)} days of historical data")
-        return df
-
-    except requests.exceptions.RequestException as e:
-        print(f"Error fetching historical data from CoinGecko Pro: {e}")
-        return None
 
 def save_weekly_json(df, output_dir='data'):
     """Save Monday-weekly aggregated JSON for strategyrainbow live fetch (no republish)."""
@@ -189,18 +120,6 @@ def main():
     """Main execution function."""
     # Load existing historical data
     df_existing = load_existing_data()
-
-    # If no existing data, try to backfill from CoinGecko Pro
-    if df_existing.empty:
-        print("No existing data found, attempting to backfill from CoinGecko Pro...")
-        df_historical = fetch_btc_history_coingecko_pro()
-
-        if df_historical is not None:
-            # Use the full historical data
-            df_existing = df_historical
-            print(f"Successfully backfilled {len(df_existing)} days of historical data")
-        else:
-            print("Could not backfill historical data, starting fresh with today's price only")
 
     # Fetch today's price
     df_today = fetch_current_btc_price()
