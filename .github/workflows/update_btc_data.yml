@@ -22,6 +22,8 @@ jobs:
     steps:
     - name: Checkout repository
       uses: actions/checkout@v4
+      with:
+        ref: main # a re-run must start from the newest history, not its old commit
 
     - name: Set up Python
       uses: actions/setup-python@v5
@@ -34,9 +36,22 @@ jobs:
         pip install -r requirements.txt
 
     - name: Fetch BTC data
-      env:
-        COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
       run: python fetch_btc_data.py
+
+    # The commit is the history's only durable copy. It also keeps the repo
+    # active, so GitHub doesn't disable this schedule after 60 days.
+    - name: Commit history
+      run: |
+        git config user.name "github-actions[bot]"
+        git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+        git add data/latest.csv
+        if git diff --cached --quiet; then
+          echo "No new BTC data"
+        else
+          # Pushes made with GITHUB_TOKEN don't re-trigger this workflow.
+          git commit -m "updating daily data"
+          git push
+        fi
 
     - name: Setup Pages
       uses: actions/configure-pages@v5
