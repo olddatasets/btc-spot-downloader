@@ -8,6 +8,7 @@ This repository automatically fetches and stores Bitcoin spot price history dail
 - CSV format with date and price columns
 - GitHub Pages hosting with stable URL for latest data
 - Historical data archive
+- Days missed in the past year are filled in on the next run
 
 ## Access the Data
 
