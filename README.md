@@ -1,43 +1,25 @@
 # BTC Spot Price History
 
-This repository automatically fetches and stores Bitcoin spot price history daily using GitHub Actions.
+Daily Bitcoin prices in US dollars since April 2013, from CoinGecko, published at [dailysatprice.com](https://dailysatprice.com).
 
-## Features
+| File | Contents |
+|---|---|
+| [`data/latest.csv`](https://dailysatprice.com/data/latest.csv) | Daily prices: `date,price` |
+| [`data/latest.json`](https://dailysatprice.com/data/latest.json) | The same, as JSON |
+| [`data/weekly.json`](https://dailysatprice.com/data/weekly.json) | One price per week, dated by its Monday |
 
-- Daily automated BTC price data collection from CoinGecko API
-- CSV format with date and price columns
-- GitHub Pages hosting with stable URL for latest data
-- Historical data archive
-- Days missed in the past year are filled in on the next run
+## How it works
 
-## Access the Data
+A GitHub Actions workflow runs `fetch_btc_data.py` once a day. It adds today's price to `data/latest.csv`, rebuilds the JSON files, commits the CSV and deploys to GitHub Pages.
 
-- **Latest data (always updated):** `https://dailysatprice.com/data/latest.csv`
-- **Specific date:** `https://dailysatprice.com/data/btc_spot_YYYYMMDD.csv`
+If days are missing from the past year, the next run fills them in at their 00:00 UTC price. CoinGecko's free API doesn't go back further.
 
-## Setup Instructions
+## Run it locally
 
-1. Create a new GitHub repository
-2. Push this code to the repository
-3. Enable GitHub Pages:
-   - Go to Settings → Pages
-   - Source: Deploy from a branch
-   - Branch: main
-   - Folder: / (root)
-4. Enable GitHub Actions (should be automatic)
-5. The workflow will run daily at midnight UTC or can be triggered manually
+Needs Python 3.9 or later and nothing else:
 
-## Manual Execution
-
-Run locally:
 ```bash
-pip install -r requirements.txt
-python fetch_btc_data.py
+python3 fetch_btc_data.py
 ```
 
-## Files
-
-- `fetch_btc_data.py` - Main script to fetch BTC data
-- `.github/workflows/update_btc_data.yml` - GitHub Action for daily updates
-- `data/latest.csv` - Full price history, committed daily by the workflow
-- `index.html` - GitHub Pages entry point with redirect to latest data
+To host your own copy, set Source to "GitHub Actions" in Settings → Pages. A custom domain is set there too.

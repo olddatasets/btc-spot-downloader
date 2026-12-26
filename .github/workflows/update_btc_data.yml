@@ -2,76 +2,55 @@ name: Update BTC Spot Data
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   schedule:
-    # Run daily at 00:00 UTC
-    - cron: '0 0 * * *'
-  workflow_dispatch:  # Allow manual trigger
+    - cron: '0 0 * * *' # daily; GitHub usually starts it a few hours late
+  workflow_dispatch:
 
 permissions:
   contents: write
   pages: write
   id-token: write
 
+# Overlapping runs would both try to push the day's commit.
+concurrency: update-btc-data
+
 jobs:
   build:
     runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/main'
-
     steps:
-    - name: Checkout repository
-      uses: actions/checkout@v4
-      with:
-        ref: main # a re-run must start from the newest history, not its old commit
+      - uses: actions/checkout@v4
+        with:
+          ref: main # a re-run must start from the newest history, not its old commit
 
-    - name: Set up Python
-      uses: actions/setup-python@v5
-      with:
-        python-version: '3.11'
+      - name: Fetch BTC data
+        run: python3 fetch_btc_data.py
 
-    - name: Install dependencies
-      run: |
-        python -m pip install --upgrade pip
-        pip install -r requirements.txt
+      # The commit is the history's only durable copy. It also keeps the repo
+      # active, so GitHub doesn't disable this schedule after 60 days.
+      # Pushes made with GITHUB_TOKEN don't re-trigger this workflow.
+      - name: Commit history
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet; then
+            git commit -am "updating daily data"
+            git push
+          fi
 
-    - name: Fetch BTC data
-      run: python fetch_btc_data.py
-
-    # The commit is the history's only durable copy. It also keeps the repo
-    # active, so GitHub doesn't disable this schedule after 60 days.
-    - name: Commit history
-      run: |
-        git config user.name "github-actions[bot]"
-        git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
-        git add data/latest.csv
-        if git diff --cached --quiet; then
-          echo "No new BTC data"
-        else
-          # Pushes made with GITHUB_TOKEN don't re-trigger this workflow.
-          git commit -m "updating daily data"
-          git push
-        fi
-
-    - name: Setup Pages
-      uses: actions/configure-pages@v5
-
-    - name: Upload artifact
-      uses: actions/upload-pages-artifact@v3
-      with:
-        path: '.'
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
 
   # Separate job: deploying in the same job as the upload sometimes
   # queried the artifact list before the new artifact was visible.
   deploy:
     needs: build
     runs-on: ubuntu-latest
-
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
-
     steps:
-    - name: Deploy to GitHub Pages
-      id: deployment
-      uses: actions/deploy-pages@v4
+      - id: deployment
+        uses: actions/deploy-pages@v4
