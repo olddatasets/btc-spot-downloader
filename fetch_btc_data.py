@@ -3,7 +3,7 @@
 
 import requests
 import pandas as pd
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 import os
 import sys
 
@@ -29,7 +29,7 @@ def fetch_current_btc_price():
         data = response.json()
 
         price = data['bitcoin']['usd']
-        today = datetime.now().date()
+        today = datetime.now(timezone.utc).date()
 
         print(f"Current BTC price: ${price:,.2f}")
         return pd.DataFrame([{'date': today, 'price': price}])
@@ -37,6 +37,35 @@ def fetch_current_btc_price():
     except requests.exceptions.RequestException as e:
         print(f"Error fetching current price: {e}")
         sys.exit(1)
+
+def fill_missing_days(df, today):
+    """Add days missing from the past year, at CoinGecko's 00:00 UTC price. No request if none are missing."""
+    have = set(df['date'])
+    past_year = [today - timedelta(days=n) for n in range(364, 0, -1)]  # the free API stops at 365 days
+    missing = [day for day in past_year if day not in have]
+    if not missing:
+        return df
+
+    url = "https://api.coingecko.com/api/v3/coins/bitcoin/market_chart"
+    params = {
+        "vs_currency": "usd",
+        "days": (today - missing[0]).days + 1,
+        "interval": "daily"
+    }
+
+    try:
+        print(f"Fetching {len(missing)} missing days since {missing[0]}...")
+        response = requests.get(url, params=params, timeout=30)
+        response.raise_for_status()
+        prices = {datetime.fromtimestamp(ms / 1000, timezone.utc).date(): price for ms, price in response.json()['prices']}
+    except (requests.exceptions.RequestException, KeyError, TypeError, ValueError) as e:
+        # Today's price still gets saved, and the next run tries these days again.
+        print(f"Could not fetch missing days: {e!r}")
+        return df
+
+    filled = [{'date': day, 'price': round(prices[day], 2)} for day in missing if prices.get(day)]
+    print(f"Filled {len(filled)} of {len(missing)} missing days")
+    return pd.concat([df, pd.DataFrame(filled)], ignore_index=True) if filled else df
 
 def save_weekly_json(df, output_dir='data'):
     """Save Monday-weekly aggregated JSON for strategyrainbow live fetch (no republish)."""
@@ -124,6 +153,8 @@ def main():
     # Fetch today's price
     df_today = fetch_current_btc_price()
     today = df_today['date'].iloc[0]
+
+    df_existing = fill_missing_days(df_existing, today)
 
     # Check if today's data already exists
     if today in df_existing['date'].values:
